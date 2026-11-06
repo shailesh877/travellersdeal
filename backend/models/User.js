@@ -68,6 +68,8 @@ const userSchema = new mongoose.Schema({
     }],
     resetPasswordToken: String,
     resetPasswordExpire: Date,
+    deleteAccountOtp: String,
+    deleteAccountOtpExpire: Date,
     expoPushToken: {
         type: String,
         default: '',

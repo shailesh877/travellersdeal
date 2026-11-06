@@ -5,7 +5,7 @@ import { API_URL } from '../config/api';
 import { Link, useLocation } from 'react-router-dom';
 import {
     FaUserCircle, FaEnvelope, FaCalendarAlt, FaHistory,
-    FaHeart, FaRegHeart, FaStar, FaMapMarkerAlt, FaTimes, FaLock
+    FaHeart, FaRegHeart, FaStar, FaMapMarkerAlt, FaTimes, FaLock, FaTrashAlt
 } from 'react-icons/fa';
 
 const getBasePrice = (e) => {
@@ -168,6 +168,15 @@ const UserProfile = () => {
                                         )}
                                     </button>
                                 ))}
+                            </div>
+
+                            <div className="mt-6 pt-4 border-t border-gray-100 text-center">
+                                <Link
+                                    to="/delete-account"
+                                    className="text-xs text-red-500 hover:text-red-700 font-semibold inline-flex items-center gap-1.5 transition-colors"
+                                >
+                                    <FaTrashAlt className="text-[10px]" /> Delete Account
+                                </Link>
                             </div>
                         </div>
                     </div>

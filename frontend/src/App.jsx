@@ -33,6 +33,7 @@ import SupplierPrivacyPolicy from './pages/SupplierPrivacyPolicy';
 import PaymentCollectionPolicy from './pages/PaymentCollectionPolicy';
 import AboutUs from './pages/AboutUs';
 import Contact from './pages/Contact';
+import DeleteAccount from './pages/DeleteAccount';
 
 // Scroll to top on every route change
 const ScrollToTop = () => {
@@ -93,6 +94,7 @@ function App() {
               <Route path="/payment-collection-policy" element={<PaymentCollectionPolicy />} />
               <Route path="/about-us" element={<AboutUs />} />
               <Route path="/contact" element={<Contact />} />
+              <Route path="/delete-account" element={<DeleteAccount />} />
             </Routes>
           </main>
             <ConditionalFooter />

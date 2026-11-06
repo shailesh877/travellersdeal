@@ -46,6 +46,7 @@ const Footer = () => {
                                 <li><Link to="/about-us" className="text-gray-300 hover:text-white transition-colors">About Us</Link></li>
                                 <li><Link to="/supplier-privacy-policy" className="text-gray-300 hover:text-white transition-colors">Privacy Policy</Link></li>
                                 <li><Link to="/payment-collection-policy" className="text-gray-300 hover:text-white transition-colors">Payment Policy</Link></li>
+                                <li><Link to="/delete-account" className="text-gray-300 hover:text-white transition-colors">Delete Account</Link></li>
                                 <li><Link to="#" className="text-gray-300 hover:text-white transition-colors">Sitemap</Link></li>
                             </ul>
                         </div>
