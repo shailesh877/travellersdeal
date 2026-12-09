@@ -37,18 +37,39 @@ const DEFAULT_FOOTER_LINKS = [
     }
 ];
 
+const DEFAULT_HERO_IMAGES = [
+    {
+        image: 'https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?ixlib=rb-4.0.3&auto=format&fit=crop&w=2940&q=80',
+        title: 'Discover & book things to do'
+    }
+];
+
+const SECTION_DEFAULTS = {
+    destinations: DEFAULT_DESTINATIONS,
+    attractions: DEFAULT_ATTRACTIONS,
+    footerLinks: DEFAULT_FOOTER_LINKS,
+    heroImages: DEFAULT_HERO_IMAGES,
+    mobileHeroImages: []
+};
+
+const HERO_SECTION_TYPES = new Set(['heroImages', 'mobileHeroImages']);
+
+const sanitizeHeroSlides = (items) =>
+    items
+        .filter((item) => item && typeof item.image === 'string' && item.image.trim().length > 0)
+        .map((item) => ({
+            image: item.image.trim(),
+            title: typeof item.title === 'string' ? item.title.trim() : ''
+        }));
+
 // GET /api/homepage/:type  (public)
 const getSection = async (req, res) => {
     try {
         const { type } = req.params;
-        if (!['destinations', 'attractions', 'footerLinks'].includes(type)) {
+        const defaults = SECTION_DEFAULTS[type];
+        if (!defaults) {
             return res.status(400).json({ message: 'Invalid section type' });
         }
-
-        let defaults;
-        if (type === 'destinations') defaults = DEFAULT_DESTINATIONS;
-        else if (type === 'attractions') defaults = DEFAULT_ATTRACTIONS;
-        else defaults = DEFAULT_FOOTER_LINKS;
 
         // Single atomic operation - upsert on first access, just read after
         const section = await HomepageSection.findOneAndUpdate(
@@ -61,11 +82,7 @@ const getSection = async (req, res) => {
     } catch (err) {
         console.error('Homepage GET error:', err.message);
         // Fallback to hardcoded defaults if DB fails
-        let defaults;
-        if (req.params.type === 'destinations') defaults = DEFAULT_DESTINATIONS;
-        else if (req.params.type === 'attractions') defaults = DEFAULT_ATTRACTIONS;
-        else defaults = DEFAULT_FOOTER_LINKS;
-        res.json(defaults);
+        res.json(SECTION_DEFAULTS[req.params.type] || DEFAULT_FOOTER_LINKS);
     }
 };
 
@@ -75,16 +92,24 @@ const updateSection = async (req, res) => {
         const { type } = req.params;
         const { items } = req.body;
 
-        if (!['destinations', 'attractions', 'footerLinks'].includes(type)) {
+        if (!SECTION_DEFAULTS[type]) {
             return res.status(400).json({ message: 'Invalid section type' });
         }
         if (!Array.isArray(items)) {
             return res.status(400).json({ message: 'items must be an array' });
         }
 
+        const sanitizedItems = HERO_SECTION_TYPES.has(type)
+            ? sanitizeHeroSlides(items)
+            : items;
+
+        if (type === 'heroImages' && sanitizedItems.length === 0) {
+            return res.status(400).json({ message: 'At least one hero image is required' });
+        }
+
         const section = await HomepageSection.findOneAndUpdate(
             { type },
-            { $set: { items } },
+            { $set: { items: sanitizedItems } },
             { new: true, upsert: true }
         );
 

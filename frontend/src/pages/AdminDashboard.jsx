@@ -3,13 +3,13 @@ import {
     FaUser, FaMoneyBillWave, FaMapMarkedAlt, FaCalendarCheck,
     FaChartLine, FaStore, FaUserClock, FaCheckCircle, FaTimesCircle,
     FaSignOutAlt, FaHome, FaClipboardList, FaImage, FaPlus, FaTrash, FaEdit, FaStar,
-    FaFilePdf, FaFileExcel, FaUserShield, FaCheck, FaSyncAlt
+    FaFilePdf, FaFileExcel, FaUserShield, FaCheck, FaSyncAlt, FaUpload, FaArrowLeft, FaArrowRight
 } from 'react-icons/fa';
 import axios from 'axios';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
-import { API_URL } from '../config/api';
+import { API_URL, resolveImageUrl } from '../config/api';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import AdminManagement from '../components/AdminManagement';
 
@@ -62,6 +62,12 @@ const AdminDashboard = () => {
     const [refreshKey, setRefreshKey] = useState(0);
 
     // Homepage Content State — draft (local edits) + committed (backend)
+    const [heroImages, setHeroImages] = useState([]);
+    const [heroDraft, setHeroDraft] = useState(null);
+    const [uploadingHeroImages, setUploadingHeroImages] = useState(false);
+    const [mobileHeroImages, setMobileHeroImages] = useState([]);
+    const [mobileHeroDraft, setMobileHeroDraft] = useState(null);
+    const [uploadingMobileHeroImages, setUploadingMobileHeroImages] = useState(false);
     const [destinations, setDestinations] = useState([]);
     const [attractions, setAttractions] = useState([]);
     const [destDraft, setDestDraft] = useState(null);
@@ -80,6 +86,105 @@ const AdminDashboard = () => {
     const getAuthConfig = () => ({
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
     });
+
+    const getHeroSectionState = (sectionKey) => {
+        if (sectionKey === 'mobileHeroImages') {
+            return {
+                items: mobileHeroImages,
+                draft: mobileHeroDraft,
+                setItems: setMobileHeroImages,
+                setDraft: setMobileHeroDraft,
+                uploading: uploadingMobileHeroImages,
+                setUploading: setUploadingMobileHeroImages,
+                allowEmpty: true,
+            };
+        }
+        return {
+            items: heroImages,
+            draft: heroDraft,
+            setItems: setHeroImages,
+            setDraft: setHeroDraft,
+            uploading: uploadingHeroImages,
+            setUploading: setUploadingHeroImages,
+            allowEmpty: false,
+        };
+    };
+
+    const saveHeroSection = async (sectionKey) => {
+        const { items, draft, setItems, setDraft, allowEmpty } = getHeroSectionState(sectionKey);
+        const toSave = (draft ?? items).filter(item => item?.image?.trim());
+        if (!allowEmpty && toSave.length === 0) {
+            alert('Please add or upload at least one hero image before saving.');
+            return;
+        }
+        try {
+            setSavingSection(sectionKey);
+            const { data } = await axios.put(`${API_URL}/homepage/${sectionKey}`, { items: toSave }, getAuthConfig());
+            setItems(data.items || toSave);
+            setDraft(null);
+            setSavedBadge(sectionKey);
+            setTimeout(() => setSavedBadge(''), 2500);
+        } catch (err) {
+            console.error(`Failed to save ${sectionKey}`, err);
+            alert('Save failed: ' + (err.response?.data?.message || err.message));
+        } finally {
+            setSavingSection('');
+        }
+    };
+
+    const handleHeroFileUpload = async (sectionKey, e) => {
+        const files = Array.from(e.target.files || []);
+        if (files.length === 0) return;
+
+        const { items, setDraft, setUploading } = getHeroSectionState(sectionKey);
+        const formData = new FormData();
+        files.forEach((file) => formData.append('images', file));
+
+        try {
+            setUploading(true);
+            const { data } = await axios.post(`${API_URL}/upload/multiple`, formData, {
+                headers: {
+                    'Content-Type': 'multipart/form-data',
+                    Authorization: `Bearer ${localStorage.getItem('token')}`
+                }
+            });
+            const uploadedItems = (data.images || []).map((imgPath) => ({
+                image: imgPath,
+                title: ''
+            }));
+            if (uploadedItems.length > 0) {
+                setDraft((prev) => [...(prev ?? items), ...uploadedItems]);
+            }
+        } catch (err) {
+            console.error(`${sectionKey} image upload failed`, err);
+            alert('Upload failed: ' + (err.response?.data?.message || err.message));
+        } finally {
+            setUploading(false);
+            e.target.value = '';
+        }
+    };
+
+    const updateHeroLocal = (sectionKey, idx, field, value) => {
+        const { items, draft, setDraft } = getHeroSectionState(sectionKey);
+        const base = draft ?? [...items];
+        setDraft(base.map((item, i) => i === idx ? { ...item, [field]: value } : item));
+    };
+    const addHeroSlideLocal = (sectionKey) => {
+        const { items, draft, setDraft } = getHeroSectionState(sectionKey);
+        setDraft([...(draft ?? items), { image: '', title: '' }]);
+    };
+    const removeHeroSlideLocal = (sectionKey, idx) => {
+        const { items, draft, setDraft } = getHeroSectionState(sectionKey);
+        setDraft((draft ?? items).filter((_, i) => i !== idx));
+    };
+    const moveHeroSlideLocal = (sectionKey, idx, direction) => {
+        const { items, draft, setDraft } = getHeroSectionState(sectionKey);
+        const base = [...(draft ?? items)];
+        const targetIdx = idx + direction;
+        if (targetIdx < 0 || targetIdx >= base.length) return;
+        [base[idx], base[targetIdx]] = [base[targetIdx], base[idx]];
+        setDraft(base);
+    };
 
     // Called when admin clicks "Save Destinations"
     const saveDestinations = async () => {
@@ -152,6 +257,7 @@ const AdminDashboard = () => {
     const addAttrLocal = () => setAttrDraft([...(attrDraft ?? attractions), { title: 'New Attraction', activities: '0', image: '' }]);
     const removeAttrLocal = (idx) => setAttrDraft((attrDraft ?? attractions).filter((_, i) => i !== idx));
 
+    const displayHero = heroDraft ?? heroImages;
     const displayDest = destDraft ?? destinations;
     const displayAttr = attrDraft ?? attractions;
     const displayFooter = footerDraft ?? footerLinks;
@@ -251,11 +357,15 @@ const AdminDashboard = () => {
     useEffect(() => {
         const fetchHomepageSections = async () => {
             try {
-                const [destRes, attrRes, footerRes] = await Promise.all([
+                const [heroRes, mobileHeroRes, destRes, attrRes, footerRes] = await Promise.all([
+                    axios.get(`${API_URL}/homepage/heroImages`),
+                    axios.get(`${API_URL}/homepage/mobileHeroImages`),
                     axios.get(`${API_URL}/homepage/destinations`),
                     axios.get(`${API_URL}/homepage/attractions`),
                     axios.get(`${API_URL}/homepage/footerLinks`),
                 ]);
+                setHeroImages(Array.isArray(heroRes.data) ? heroRes.data : []);
+                setMobileHeroImages(Array.isArray(mobileHeroRes.data) ? mobileHeroRes.data : []);
                 setDestinations(destRes.data);
                 setAttractions(attrRes.data);
                 setFooterLinks(footerRes.data);
@@ -981,6 +1091,147 @@ const AdminDashboard = () => {
 
                     {activeTab === 'homepage' && (
                         <div className="space-y-10">
+
+                            {/* ── Desktop & Mobile Hero Banner Slider Sections ── */}
+                            {[
+                                {
+                                    sectionKey: 'heroImages',
+                                    title: 'Home Top Hero Slider (Desktop / Web)',
+                                    subtitle: <>Upload multiple banner images for desktop &amp; tablet screens. Recommended ratio: <strong>16:9 or 21:9</strong> (e.g. 1920×820 px).</>,
+                                    uploadLabel: 'Upload Images',
+                                    saveLabel: 'Save Hero Slider',
+                                    emptyMessage: <>No desktop hero slides yet. Click <strong>Upload Images</strong> or <strong>Add URL</strong> to add banner slides.</>,
+                                    aspectClass: 'aspect-[21/9]',
+                                    gridClass: 'grid-cols-1 md:grid-cols-2 gap-5',
+                                    placeholderUrl: 'https://placehold.co/1200x514?text=No+Banner+Image',
+                                },
+                                {
+                                    sectionKey: 'mobileHeroImages',
+                                    title: 'Mobile Hero Slider (Phone & Mobile App)',
+                                    subtitle: <>Upload separate portrait images for mobile browsers &amp; the mobile app so subjects are not cropped. Recommended ratio: <strong>4:5</strong> (e.g. 1080×1350 px). Falls back to Desktop Hero Slider if left empty.</>,
+                                    uploadLabel: 'Upload Mobile Images',
+                                    saveLabel: 'Save Mobile Slider',
+                                    emptyMessage: <>No mobile-specific slides uploaded yet (mobile currently uses Desktop Hero Slider). Click <strong>Upload Mobile Images</strong> to add 4:5 portrait banners.</>,
+                                    aspectClass: 'aspect-[4/5]',
+                                    gridClass: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5',
+                                    placeholderUrl: 'https://placehold.co/800x1000?text=No+Mobile+Banner',
+                                }
+                            ].map((cfg) => {
+                                const { items, draft, uploading } = getHeroSectionState(cfg.sectionKey);
+                                const displaySlides = draft ?? items;
+
+                                return (
+                                    <div key={cfg.sectionKey} className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                                        <div className="px-8 py-5 border-b border-gray-100 flex flex-wrap gap-4 justify-between items-center">
+                                            <div>
+                                                <h3 className="font-bold text-gray-900 text-lg">{cfg.title}</h3>
+                                                <p className="text-sm text-gray-500 mt-0.5">{cfg.subtitle}</p>
+                                            </div>
+                                            <div className="flex flex-wrap items-center gap-3">
+                                                {draft && (
+                                                    <span className="text-xs text-orange-500 font-semibold">● Unsaved changes</span>
+                                                )}
+                                                {savedBadge === cfg.sectionKey && (
+                                                    <span className="text-xs text-green-600 font-semibold">✓ Saved!</span>
+                                                )}
+                                                <label className={`flex items-center gap-2 bg-emerald-600 text-white text-sm font-bold px-4 py-2 rounded-lg hover:bg-emerald-700 transition-colors cursor-pointer ${uploading ? 'opacity-60 pointer-events-none' : ''}`}>
+                                                    <FaUpload size={12} />
+                                                    <span>{uploading ? 'Uploading...' : cfg.uploadLabel}</span>
+                                                    <input
+                                                        type="file"
+                                                        accept="image/jpeg,image/png,image/webp"
+                                                        multiple
+                                                        onChange={(e) => handleHeroFileUpload(cfg.sectionKey, e)}
+                                                        className="hidden"
+                                                    />
+                                                </label>
+                                                <button onClick={() => addHeroSlideLocal(cfg.sectionKey)} className="flex items-center gap-2 bg-gray-100 text-gray-700 text-sm font-bold px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors">
+                                                    <FaPlus size={12} /> Add URL
+                                                </button>
+                                                <button
+                                                    onClick={() => saveHeroSection(cfg.sectionKey)}
+                                                    disabled={savingSection === cfg.sectionKey || uploading}
+                                                    className="flex items-center gap-2 bg-blue-600 text-white text-sm font-bold px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-60"
+                                                >
+                                                    {savingSection === cfg.sectionKey ? 'Saving...' : cfg.saveLabel}
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div className="p-8">
+                                            {displaySlides.length === 0 ? (
+                                                <div className="text-center py-10 border-2 border-dashed border-gray-200 rounded-xl text-gray-400">
+                                                    {cfg.emptyMessage}
+                                                </div>
+                                            ) : (
+                                                <div className={`grid ${cfg.gridClass}`}>
+                                                    {displaySlides.map((slide, idx) => (
+                                                        <div key={idx} className="border border-gray-200 rounded-xl overflow-hidden hover:shadow-md transition-shadow bg-white">
+                                                            <div className={`relative ${cfg.aspectClass} bg-gray-100 overflow-hidden`}>
+                                                                <img
+                                                                    src={resolveImageUrl(slide.image, cfg.placeholderUrl)}
+                                                                    alt={slide.title || `Hero slide ${idx + 1}`}
+                                                                    className="w-full h-full object-cover object-center"
+                                                                    onError={(e) => { e.target.src = cfg.placeholderUrl; }}
+                                                                />
+                                                                <div className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-black/60 text-white text-xs font-bold backdrop-blur-sm">
+                                                                    Slide {idx + 1}
+                                                                </div>
+                                                            </div>
+                                                            <div className="p-4 space-y-3">
+                                                                <div>
+                                                                    <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Image Path / URL</label>
+                                                                    <input
+                                                                        type="text"
+                                                                        value={slide.image || ''}
+                                                                        onChange={(e) => updateHeroLocal(cfg.sectionKey, idx, 'image', e.target.value)}
+                                                                        className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
+                                                                        placeholder="https://... or /uploadsbyvenders/..."
+                                                                    />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1">Headline Text (Optional)</label>
+                                                                    <input
+                                                                        type="text"
+                                                                        value={slide.title || ''}
+                                                                        onChange={(e) => updateHeroLocal(cfg.sectionKey, idx, 'title', e.target.value)}
+                                                                        className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
+                                                                        placeholder="Leave blank to hide headline"
+                                                                    />
+                                                                </div>
+                                                                <div className="flex items-center justify-between pt-1">
+                                                                    <div className="flex items-center gap-2">
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => moveHeroSlideLocal(cfg.sectionKey, idx, -1)}
+                                                                            disabled={idx === 0}
+                                                                            className="px-2.5 py-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-40 text-xs flex items-center gap-1"
+                                                                            title="Move left"
+                                                                        >
+                                                                            <FaArrowLeft size={10} /> Prev
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => moveHeroSlideLocal(cfg.sectionKey, idx, 1)}
+                                                                            disabled={idx === displaySlides.length - 1}
+                                                                            className="px-2.5 py-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-40 text-xs flex items-center gap-1"
+                                                                            title="Move right"
+                                                                        >
+                                                                            Next <FaArrowRight size={10} />
+                                                                        </button>
+                                                                    </div>
+                                                                    <button onClick={() => removeHeroSlideLocal(cfg.sectionKey, idx)} className="flex items-center gap-2 text-red-500 hover:text-red-700 text-xs font-semibold transition-colors">
+                                                                        <FaTrash size={10} /> Remove
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })}
 
                             {/* ── Destinations Section ── */}
                             <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">

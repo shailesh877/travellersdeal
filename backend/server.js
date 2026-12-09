@@ -6,9 +6,10 @@ const helmet = require('helmet');
 const compression = require('compression');
 const rateLimit = require('express-rate-limit');
 const morgan = require('morgan');
+const path = require('path');
 const { errorHandler } = require('./middleware/errorMiddleware');
 
-dotenv.config();
+dotenv.config({ path: path.join(__dirname, '.env') });
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -72,9 +73,13 @@ const dbOptions = {
   family: 4, // Use IPv4, skip trying IPv6 (speeds up connection on some networks)
 };
 
-mongoose.connect(process.env.MONGO_URI, dbOptions)
-  .then(() => console.log('MongoDB Connected'))
-  .catch(err => console.error('MongoDB Connection Error:', err));
+if (process.env.MONGO_URI) {
+  mongoose.connect(process.env.MONGO_URI, dbOptions)
+    .then(() => console.log('MongoDB Connected'))
+    .catch(err => console.error('MongoDB Connection Error:', err));
+} else {
+  console.error('MongoDB Connection Error: MONGO_URI is not defined in environment variables.');
+}
 
 // Log connection events
 mongoose.connection.on('disconnected', () => {
@@ -105,7 +110,6 @@ const userRoutes = require('./routes/userRoutes');
 const cartRoutes = require('./routes/cartRoutes');
 const homepageRoutes = require('./routes/homepageRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
-const path = require('path');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/experiences', experienceRoutes);

@@ -1,13 +1,27 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { FaSearch, FaCalendarAlt } from 'react-icons/fa';
+import { FaSearch, FaCalendarAlt, FaChevronLeft, FaChevronRight } from 'react-icons/fa';
 import ExperienceCard from '../components/ExperienceCard';
 import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
-import { API_URL } from '../config/api';
+import { API_URL, resolveImageUrl } from '../config/api';
+
+const DEFAULT_HERO_SLIDES = [
+    {
+        image: 'https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?ixlib=rb-4.0.3&auto=format&fit=crop&w=2940&q=80',
+        title: 'Discover & book things to do'
+    }
+];
 
 const Home = () => {
     const [searchTerm, setSearchTerm] = useState('');
     const [date, setDate] = useState('');
+    const [desktopHeroSlides, setDesktopHeroSlides] = useState(DEFAULT_HERO_SLIDES);
+    const [mobileHeroSlides, setMobileHeroSlides] = useState([]);
+    const [isMobileView, setIsMobileView] = useState(() =>
+        typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
+    );
+    const [activeSlide, setActiveSlide] = useState(0);
+    const [isHeroHovered, setIsHeroHovered] = useState(false);
     const [featuredExperiences, setFeaturedExperiences] = useState([]);
     const [destinations, setDestinations] = useState([]);
     const [attractions, setAttractions] = useState([]);
@@ -30,16 +44,32 @@ const Home = () => {
     }, []);
 
     useEffect(() => {
+        const mediaQuery = window.matchMedia('(max-width: 767px)');
+        const handleChange = (e) => setIsMobileView(e.matches);
+        setIsMobileView(mediaQuery.matches);
+        mediaQuery.addEventListener('change', handleChange);
+        return () => mediaQuery.removeEventListener('change', handleChange);
+    }, []);
+
+    useEffect(() => {
         const fetchData = async () => {
             try {
                 const { data } = await axios.get(`${API_URL}/experiences?pageNumber=1&limit=8`);
                 setFeaturedExperiences(data.experiences ? data.experiences : []);
 
-                const [destRes, attrRes, testimonialRes] = await Promise.all([
+                const [heroRes, mobileHeroRes, destRes, attrRes, testimonialRes] = await Promise.all([
+                    axios.get(`${API_URL}/homepage/heroImages`),
+                    axios.get(`${API_URL}/homepage/mobileHeroImages`),
                     axios.get(`${API_URL}/homepage/destinations`),
                     axios.get(`${API_URL}/homepage/attractions`),
                     axios.get(`${API_URL}/admin/testimonials`),
                 ]);
+                if (Array.isArray(heroRes.data) && heroRes.data.length > 0) {
+                    setDesktopHeroSlides(heroRes.data);
+                }
+                if (Array.isArray(mobileHeroRes.data)) {
+                    setMobileHeroSlides(mobileHeroRes.data);
+                }
                 setDestinations(destRes.data);
                 setAttractions(attrRes.data);
                 setTestimonials(testimonialRes.data.filter(t => t.isActive));
@@ -52,32 +82,108 @@ const Home = () => {
         fetchData();
     }, []);
 
+    const heroSlides = (isMobileView && mobileHeroSlides.length > 0) ? mobileHeroSlides : desktopHeroSlides;
+
+    useEffect(() => {
+        if (activeSlide >= heroSlides.length) {
+            setActiveSlide(0);
+        }
+    }, [heroSlides.length, activeSlide]);
+
+    useEffect(() => {
+        if (heroSlides.length <= 1 || isHeroHovered) return undefined;
+        const timer = setInterval(() => {
+            setActiveSlide((prev) => (prev + 1) % heroSlides.length);
+        }, 5000);
+        return () => clearInterval(timer);
+    }, [heroSlides.length, isHeroHovered]);
+
+    const goToPrevSlide = () => {
+        setActiveSlide((prev) => (prev - 1 + heroSlides.length) % heroSlides.length);
+    };
+
+    const goToNextSlide = () => {
+        setActiveSlide((prev) => (prev + 1) % heroSlides.length);
+    };
+
     const handleSearch = (e) => {
         e.preventDefault();
         navigate(`/experiences?keyword=${searchTerm}`);
     };
 
+    const activeHeroTitle = (heroSlides[activeSlide]?.title || '').trim();
+
     return (
         <div className="pb-20 bg-white min-h-screen relative">
-            {/* Hero Background */}
-            <div className="absolute top-0 left-0 right-0 h-[600px] overflow-hidden z-0">
-                <img
-                    src="https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?ixlib=rb-4.0.3&auto=format&fit=crop&w=2940&q=80"
-                    alt="Travel Hero"
-                    className="w-full h-full object-cover"
-                />
-                <div className="absolute inset-0 bg-black/40"></div>
+            {/* Hero Slider Section (in-flow container so sections below never overlap the slider) */}
+            <div
+                className="relative w-full min-h-[540px] sm:min-h-[570px] md:min-h-[600px] pt-[135px] sm:pt-[165px] md:pt-[200px] pb-[245px] md:pb-[270px] flex flex-col items-center justify-start overflow-hidden bg-gray-900"
+                onMouseEnter={() => setIsHeroHovered(true)}
+                onMouseLeave={() => setIsHeroHovered(false)}
+            >
+                <div
+                    className="absolute inset-0 flex h-full w-full transition-transform duration-700 ease-in-out"
+                    style={{ transform: `translateX(-${activeSlide * 100}%)` }}
+                >
+                    {heroSlides.map((slide, idx) => (
+                        <div key={idx} className="w-full h-full flex-shrink-0 relative bg-gray-900">
+                            <img
+                                src={resolveImageUrl(slide.image, DEFAULT_HERO_SLIDES[0].image)}
+                                alt={slide.title || `Travel Hero ${idx + 1}`}
+                                className="w-full h-full object-cover object-center select-none"
+                                onError={(e) => { e.currentTarget.src = DEFAULT_HERO_SLIDES[0].image; }}
+                            />
+                        </div>
+                    ))}
+                </div>
+                {activeHeroTitle && (
+                    <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/30 to-black/50 pointer-events-none"></div>
+                )}
+
+                {/* Hero Content */}
+                {activeHeroTitle && (
+                    <div className="relative z-10 px-6 text-center w-full max-w-4xl mx-auto pointer-events-none">
+                        <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold text-white tracking-tight drop-shadow-lg leading-tight">
+                            {activeHeroTitle}
+                        </h1>
+                    </div>
+                )}
+
+                {heroSlides.length > 1 && (
+                    <>
+                        <button
+                            type="button"
+                            onClick={goToPrevSlide}
+                            aria-label="Previous hero slide"
+                            className="absolute left-3 md:left-6 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 text-white flex items-center justify-center backdrop-blur-sm transition-colors"
+                        >
+                            <FaChevronLeft size={14} />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={goToNextSlide}
+                            aria-label="Next hero slide"
+                            className="absolute right-3 md:right-6 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 text-white flex items-center justify-center backdrop-blur-sm transition-colors"
+                        >
+                            <FaChevronRight size={14} />
+                        </button>
+                        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2">
+                            {heroSlides.map((_, idx) => (
+                                <button
+                                    key={idx}
+                                    type="button"
+                                    onClick={() => setActiveSlide(idx)}
+                                    aria-label={`Go to slide ${idx + 1}`}
+                                    className={`h-2.5 rounded-full transition-all duration-300 ${idx === activeSlide ? 'w-7 bg-white' : 'w-2.5 bg-white/55 hover:bg-white/80'}`}
+                                />
+                            ))}
+                        </div>
+                    </>
+                )}
             </div>
 
-            {/* Hero Content */}
-            <div className="relative z-10 pt-[220px] px-6 text-center w-full max-w-4xl mx-auto">
-                <h1 className="text-4xl md:text-6xl font-extrabold text-white mb-12 tracking-tight drop-shadow-lg leading-tight">
-                    Discover &amp; book things to do
-                </h1>
-            </div>
-
-            {/* Sticky Search Bar */}
-            <div className={`sticky top-[8px] z-[60] w-full px-4 md:px-6 flex justify-center transition-all duration-300 pointer-events-none`}>
+            {/* Sticky Search Bar (sits on top of the hero slider, sticks on scroll, and keeps sections below the slider) */}
+            <div className="sticky top-[8px] z-[60] -mt-[245px] md:-mt-[255px] mb-[85px] md:mb-[215px] w-full px-4 md:px-6 flex justify-center transition-all duration-300 pointer-events-none">
                 <div className={`w-full transition-all duration-300 ease-in-out transform origin-top pointer-events-auto ${scrolled ? 'max-w-xl scale-100' : 'max-w-3xl scale-100'}`}>
                     <form onSubmit={handleSearch} className={`bg-white rounded-3xl md:rounded-full flex flex-col md:flex-row items-center w-full transition-all duration-300 ${scrolled ? 'p-1.5 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.1)] border border-gray-100' : 'p-2 md:p-3 shadow-2xl hover:scale-[1.01]'}`}>
                         <div className={`flex-1 flex items-center w-full border-b md:border-b-0 md:border-r border-gray-200 transition-all ${scrolled ? 'px-3 py-1.5' : 'px-4 py-3'}`}>
@@ -105,9 +211,6 @@ const Home = () => {
                     </form>
                 </div>
             </div>
-
-            {/* Spacer */}
-            <div className="h-[150px] sm:h-[200px] lg:h-[280px] w-full relative z-0 transition-all duration-300"></div>
 
             {/* Things to do section */}
             <div className="max-w-[1240px] mx-auto px-4 md:px-8 mb-16 relative z-10">

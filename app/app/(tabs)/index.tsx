@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useCallback, useEffect, useState } from "react";
-import { Dimensions, FlatList, Image, ImageBackground, Platform, RefreshControl, ScrollView, Text, TextInput, TouchableOpacity, View, ActivityIndicator, Modal } from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Dimensions, FlatList, Image, ImageBackground, Platform, RefreshControl, ScrollView, Text, TextInput, TouchableOpacity, View, ActivityIndicator, Modal, useWindowDimensions } from "react-native";
 import { useColorScheme } from "nativewind";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ExperienceDetail from "../../components/ExperienceDetail";
@@ -8,10 +8,16 @@ import { API_URL } from "../../constants/Config";
 import { router, useFocusEffect } from "expo-router";
 import { formatPrice, getDisplayPrice } from "../../utils/currency";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { getImageUrl } from "../../utils/image";
+import { getImageUrl, getImageUrlFromString } from "../../utils/image";
 import Animated, { FadeInUp, FadeInRight } from "react-native-reanimated";
 
 const { width } = Dimensions.get('window');
+const DEFAULT_HERO_SLIDES = [
+  {
+    image: 'https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?auto=format&fit=crop&w=1200&q=80',
+    title: 'Discover & book\nthings to do',
+  },
+];
 
 const categories = [
   { id: '1', name: 'Culture', icon: 'color-palette-outline' },
@@ -22,11 +28,17 @@ const categories = [
 ];
 
 export default function Home() {
+  const { width: windowWidth } = useWindowDimensions();
+  const heroHeight = Math.min(Math.max(Math.round(windowWidth * 1.25), 400), 580);
+  const heroListRef = useRef<FlatList<any>>(null);
   const insets = useSafeAreaInsets();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const [activeCategory, setActiveCategory] = useState('3');
   const [selectedExperience, setSelectedExperience] = useState<any | null>(null);
+  const [heroSlides, setHeroSlides] = useState<any[]>(DEFAULT_HERO_SLIDES);
+  const [activeHeroIndex, setActiveHeroIndex] = useState(0);
+  const [scrolledPastHero, setScrolledPastHero] = useState(false);
   const [experiences, setExperiences] = useState([]);
   const [destinations, setDestinations] = useState([]);
   const [attractions, setAttractions] = useState([]);
@@ -50,6 +62,18 @@ export default function Home() {
     fetchData();
     checkGuestAndPrompt();
   }, []);
+
+  useEffect(() => {
+    if (heroSlides.length <= 1) return;
+    const timer = setInterval(() => {
+      setActiveHeroIndex((prev) => {
+        const next = (prev + 1) % heroSlides.length;
+        heroListRef.current?.scrollToIndex({ index: next, animated: true });
+        return next;
+      });
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [heroSlides.length]);
 
   const checkGuestAndPrompt = async () => {
     try {
@@ -146,19 +170,30 @@ export default function Home() {
 
   const fetchData = async () => {
     try {
-      const [expRes, destRes, attrRes] = await Promise.all([
+      const [expRes, destRes, attrRes, heroRes, mobileHeroRes] = await Promise.all([
         fetch(`${API_URL}/experiences?pageNumber=1&limit=10`),
         fetch(`${API_URL}/homepage/destinations`),
-        fetch(`${API_URL}/homepage/attractions`)
+        fetch(`${API_URL}/homepage/attractions`),
+        fetch(`${API_URL}/homepage/heroImages`),
+        fetch(`${API_URL}/homepage/mobileHeroImages`)
       ]);
 
       const expData = await expRes.json();
       const destData = await destRes.json();
       const attrData = await attrRes.json();
+      const heroData = await heroRes.json();
+      const mobileHeroData = await mobileHeroRes.json();
 
       setExperiences(expData.experiences || []);
       setDestinations(destData || []);
       setAttractions(attrData || []);
+      if (Array.isArray(mobileHeroData) && mobileHeroData.length > 0) {
+        setHeroSlides(mobileHeroData);
+        setActiveHeroIndex(0);
+      } else if (Array.isArray(heroData) && heroData.length > 0) {
+        setHeroSlides(heroData);
+        setActiveHeroIndex(0);
+      }
     } catch (error) {
       console.error("Error fetching home data:", error);
     } finally {
@@ -294,6 +329,15 @@ export default function Home() {
     );
   }
 
+  const headerPillStyle = {
+    backgroundColor: scrolledPastHero
+      ? (isDark ? 'rgba(28, 28, 30, 0.95)' : 'rgba(255, 255, 255, 0.95)')
+      : (isDark ? 'rgba(0, 0, 0, 0.28)' : 'rgba(255, 255, 255, 0.22)'),
+    borderColor: scrolledPastHero
+      ? (isDark ? '#27272a' : '#e5e7eb')
+      : 'rgba(255, 255, 255, 0.5)',
+  };
+
   return (
     <View className="flex-1 bg-white dark:bg-black">
       {/* FIXED SEARCH HEADER */}
@@ -309,12 +353,21 @@ export default function Home() {
         }}
         className="px-4 pb-4 flex-row items-center gap-3"
       >
-        <View className="flex-1 flex-row items-center bg-white dark:bg-[#1c1c1e] rounded-full px-5 h-12 shadow-sm border border-transparent dark:border-gray-800">
-          <Ionicons name="search" size={20} color={isDark ? "#ffffff" : "#1a2b49"} className="mr-3" />
+        <View
+          style={headerPillStyle}
+          className="flex-1 flex-row items-center rounded-full px-5 h-12 border"
+        >
+          <Ionicons
+            name="search"
+            size={20}
+            color={scrolledPastHero ? (isDark ? "#ffffff" : "#1a2b49") : "#ffffff"}
+            className="mr-3"
+          />
           <TextInput
             placeholder="Find places and things to do"
-            className="flex-1 ml-3 text-[#1a2b49] dark:text-white font-medium text-[15px]"
-            placeholderTextColor="#9ca3af"
+            className="flex-1 ml-3 font-medium text-[15px]"
+            style={{ color: scrolledPastHero ? (isDark ? '#ffffff' : '#1a2b49') : '#ffffff' }}
+            placeholderTextColor={scrolledPastHero ? "#9ca3af" : "rgba(255,255,255,0.85)"}
             value={searchQuery}
             onChangeText={handleSearch}
             onSubmitEditing={submitSearch}
@@ -324,9 +377,14 @@ export default function Home() {
         </View>
         <TouchableOpacity
           onPress={() => router.push('/notifications')}
-          className="w-12 h-12 bg-white dark:bg-[#1c1c1e] rounded-full items-center justify-center shadow-sm border border-transparent dark:border-gray-800 relative"
+          style={headerPillStyle}
+          className="w-12 h-12 rounded-full items-center justify-center border relative"
         >
-          <Ionicons name="notifications-outline" size={22} color={isDark ? "#ffffff" : "#1a2b49"} />
+          <Ionicons
+            name="notifications-outline"
+            size={22}
+            color={scrolledPastHero ? (isDark ? "#ffffff" : "#1a2b49") : "#ffffff"}
+          />
           {unreadCount > 0 && (
             <View className="absolute top-3 right-3 w-2.5 h-2.5 bg-red-500 rounded-full border border-white dark:border-[#1c1c1e]" />
           )}
@@ -336,6 +394,11 @@ export default function Home() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         className="flex-1"
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          const past = e.nativeEvent.contentOffset.y > heroHeight - 95;
+          if (past !== scrolledPastHero) setScrolledPastHero(past);
+        }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -346,23 +409,66 @@ export default function Home() {
         }
       >
         {/* HERO SECTION */}
-        <ImageBackground
-          source={{ uri: 'https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?auto=format&fit=crop&w=1200&q=80' }}
-          className="w-full aspect-[4/5] md:aspect-[3/4]"
-        >
-          {/* Top subtle dark gradient so the white text/nav stands out */}
-          <View className="absolute top-0 left-0 right-0 h-48 bg-black/40" />
-
-          {/* HERO TEXT - Positioned closely under header */}
-          <View style={{ paddingTop: (insets?.top ?? 0) + 70 }} className="px-5">
-            <Text className="text-white text-[32px] font-extrabold leading-tight shadow-md">
-              Discover & book{"\n"}things to do
-            </Text>
-          </View>
-        </ImageBackground>
+        <View style={{ width: windowWidth, height: heroHeight }} className="relative bg-gray-900 rounded-b-3xl overflow-hidden">
+          <FlatList
+            ref={heroListRef}
+            data={heroSlides}
+            horizontal
+            pagingEnabled
+            bounces={false}
+            decelerationRate="fast"
+            snapToInterval={windowWidth}
+            showsHorizontalScrollIndicator={false}
+            keyExtractor={(_, index) => `hero-${index}`}
+            getItemLayout={(_, index) => ({
+              length: windowWidth,
+              offset: windowWidth * index,
+              index,
+            })}
+            onScrollToIndexFailed={() => {}}
+            onMomentumScrollEnd={(e) => {
+              const idx = Math.round(e.nativeEvent.contentOffset.x / windowWidth);
+              setActiveHeroIndex(idx);
+            }}
+            renderItem={({ item }) => {
+              const slideTitle = (item.title || '').trim();
+              return (
+                <ImageBackground
+                  source={{ uri: getImageUrlFromString(item.image, DEFAULT_HERO_SLIDES[0].image) }}
+                  style={{ width: windowWidth, height: heroHeight }}
+                  resizeMode="cover"
+                >
+                  {slideTitle ? (
+                    <View className="flex-1 bg-black/30 px-5" style={{ paddingTop: (insets?.top ?? 0) + 70 }}>
+                      <Text className="text-white text-[32px] font-extrabold leading-tight shadow-md">
+                        {slideTitle}
+                      </Text>
+                    </View>
+                  ) : null}
+                </ImageBackground>
+              );
+            }}
+          />
+          {heroSlides.length > 1 && (
+            <View className="absolute bottom-4 left-0 right-0 items-center">
+              <View className="flex-row items-center gap-1.5 bg-black/35 px-3 py-1.5 rounded-full">
+                {heroSlides.map((_, idx) => (
+                  <View
+                    key={idx}
+                    className="h-1.5 rounded-full"
+                    style={{
+                      width: idx === activeHeroIndex ? 20 : 6,
+                      backgroundColor: idx === activeHeroIndex ? '#ffffff' : 'rgba(255, 255, 255, 0.6)',
+                    }}
+                  />
+                ))}
+              </View>
+            </View>
+          )}
+        </View>
 
         {/* THINGS TO DO WHEREVER YOU'RE GOING */}
-        <View className="px-6 mt-12 mb-12">
+        <View className="px-6 mt-8 mb-12">
           <Text className="text-2xl font-bold text-[#1a2b49] dark:text-white mb-5">
             Things to do wherever you're going
           </Text>
