@@ -18,7 +18,7 @@ const Home = () => {
     const [desktopHeroSlides, setDesktopHeroSlides] = useState(DEFAULT_HERO_SLIDES);
     const [mobileHeroSlides, setMobileHeroSlides] = useState([]);
     const [isMobileView, setIsMobileView] = useState(() =>
-        typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
+        typeof window !== 'undefined' ? window.innerWidth < 768 : false
     );
     const [activeSlide, setActiveSlide] = useState(0);
     const [isHeroHovered, setIsHeroHovered] = useState(false);
@@ -28,27 +28,32 @@ const Home = () => {
     const [testimonials, setTestimonials] = useState([]);
     const [loading, setLoading] = useState(true);
     const [scrolled, setScrolled] = useState(false);
+    const [mobileScrolled, setMobileScrolled] = useState(false);
     const navigate = useNavigate();
     const testimonialsRef = useRef(null);
 
     useEffect(() => {
         const handleScroll = () => {
-            if (window.scrollY > 300) {
-                setScrolled(true);
-            } else {
-                setScrolled(false);
-            }
+            setScrolled(window.scrollY > 300);
+            setMobileScrolled(window.scrollY > 120);
         };
-        window.addEventListener('scroll', handleScroll);
+        handleScroll();
+        window.addEventListener('scroll', handleScroll, { passive: true });
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
     useEffect(() => {
+        const updateViewport = () => {
+            setIsMobileView(window.innerWidth < 768);
+        };
+        updateViewport();
+        window.addEventListener('resize', updateViewport);
         const mediaQuery = window.matchMedia('(max-width: 767px)');
-        const handleChange = (e) => setIsMobileView(e.matches);
-        setIsMobileView(mediaQuery.matches);
-        mediaQuery.addEventListener('change', handleChange);
-        return () => mediaQuery.removeEventListener('change', handleChange);
+        mediaQuery.addEventListener('change', updateViewport);
+        return () => {
+            window.removeEventListener('resize', updateViewport);
+            mediaQuery.removeEventListener('change', updateViewport);
+        };
     }, []);
 
     useEffect(() => {
@@ -85,6 +90,10 @@ const Home = () => {
     const heroSlides = (isMobileView && mobileHeroSlides.length > 0) ? mobileHeroSlides : desktopHeroSlides;
 
     useEffect(() => {
+        setActiveSlide(0);
+    }, [isMobileView]);
+
+    useEffect(() => {
         if (activeSlide >= heroSlides.length) {
             setActiveSlide(0);
         }
@@ -112,21 +121,28 @@ const Home = () => {
     };
 
     const activeHeroTitle = (heroSlides[activeSlide]?.title || '').trim();
+    const isUsingMobileSlides = isMobileView && mobileHeroSlides.length > 0;
+    const isDesktopScrolled = !isMobileView && scrolled;
 
     return (
         <div className="pb-20 bg-white min-h-screen relative">
             {/* Hero Slider Section (in-flow container so sections below never overlap the slider) */}
             <div
-                className="relative w-full min-h-[540px] sm:min-h-[570px] md:min-h-[600px] pt-[135px] sm:pt-[165px] md:pt-[200px] pb-[245px] md:pb-[270px] flex flex-col items-center justify-start overflow-hidden bg-gray-900"
+                className={`relative w-full flex flex-col items-center justify-start overflow-hidden bg-gray-900 ${
+                    isUsingMobileSlides
+                        ? 'aspect-[4/5] min-h-[420px] max-h-[600px] pt-[120px] pb-16'
+                        : 'min-h-[480px] sm:min-h-[540px] md:min-h-[600px] pt-[135px] sm:pt-[165px] md:pt-[200px] pb-[140px] md:pb-[270px]'
+                }`}
                 onMouseEnter={() => setIsHeroHovered(true)}
                 onMouseLeave={() => setIsHeroHovered(false)}
             >
                 <div
+                    key={isUsingMobileSlides ? 'mobile-track' : 'desktop-track'}
                     className="absolute inset-0 flex h-full w-full transition-transform duration-700 ease-in-out"
                     style={{ transform: `translateX(-${activeSlide * 100}%)` }}
                 >
                     {heroSlides.map((slide, idx) => (
-                        <div key={idx} className="w-full h-full flex-shrink-0 relative bg-gray-900">
+                        <div key={`${isUsingMobileSlides ? 'm' : 'd'}-${idx}`} className="w-full h-full flex-shrink-0 relative bg-gray-900">
                             <img
                                 src={resolveImageUrl(slide.image, DEFAULT_HERO_SLIDES[0].image)}
                                 alt={slide.title || `Travel Hero ${idx + 1}`}
@@ -167,7 +183,7 @@ const Home = () => {
                         >
                             <FaChevronRight size={14} />
                         </button>
-                        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2">
+                        <div className="absolute bottom-10 md:bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2">
                             {heroSlides.map((_, idx) => (
                                 <button
                                     key={idx}
@@ -182,30 +198,38 @@ const Home = () => {
                 )}
             </div>
 
-            {/* Sticky Search Bar (sits on top of the hero slider, sticks on scroll, and keeps sections below the slider) */}
-            <div className="sticky top-[8px] z-[60] -mt-[245px] md:-mt-[255px] mb-[85px] md:mb-[215px] w-full px-4 md:px-6 flex justify-center transition-all duration-300 pointer-events-none">
-                <div className={`w-full transition-all duration-300 ease-in-out transform origin-top pointer-events-auto ${scrolled ? 'max-w-xl scale-100' : 'max-w-3xl scale-100'}`}>
-                    <form onSubmit={handleSearch} className={`bg-white rounded-3xl md:rounded-full flex flex-col md:flex-row items-center w-full transition-all duration-300 ${scrolled ? 'p-1.5 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.1)] border border-gray-100' : 'p-2 md:p-3 shadow-2xl hover:scale-[1.01]'}`}>
-                        <div className={`flex-1 flex items-center w-full border-b md:border-b-0 md:border-r border-gray-200 transition-all ${scrolled ? 'px-3 py-1.5' : 'px-4 py-3'}`}>
-                            <FaSearch className={`text-gray-400 mr-3 ${scrolled ? 'text-lg' : 'text-xl'}`} />
+            {/* Search Bar: stays on hero on desktop (sticky on scroll), and on small devices docks cleanly without sticking in the middle during scroll */}
+            <div
+                className={`relative md:sticky md:top-[8px] z-[60] -mt-8 md:-mt-[255px] mb-10 md:mb-[215px] w-full px-4 md:px-6 flex justify-center transition-all duration-300 ${
+                    isMobileView && mobileScrolled ? 'opacity-0 pointer-events-none' : 'pointer-events-none'
+                }`}
+            >
+                <div
+                    className={`w-full transition-all duration-300 ease-in-out transform origin-top ${
+                        isMobileView && mobileScrolled ? 'pointer-events-none' : 'pointer-events-auto'
+                    } ${isDesktopScrolled ? 'max-w-xl scale-100' : 'max-w-3xl scale-100'}`}
+                >
+                    <form onSubmit={handleSearch} className={`bg-white rounded-3xl md:rounded-full flex flex-col md:flex-row items-center w-full transition-all duration-300 ${isDesktopScrolled ? 'p-1.5 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.1)] border border-gray-100' : 'p-2 md:p-3 shadow-2xl hover:scale-[1.01]'}`}>
+                        <div className={`flex-1 flex items-center w-full border-b md:border-b-0 md:border-r border-gray-200 transition-all ${isDesktopScrolled ? 'px-3 py-1.5' : 'px-4 py-3'}`}>
+                            <FaSearch className={`text-gray-400 mr-3 ${isDesktopScrolled ? 'text-lg' : 'text-xl'}`} />
                             <input
                                 type="text"
                                 placeholder="Where are you going?"
-                                className={`w-full outline-none text-gray-700 placeholder-gray-400 transition-all ${scrolled ? 'text-base' : 'text-lg'}`}
+                                className={`w-full outline-none text-gray-700 placeholder-gray-400 transition-all ${isDesktopScrolled ? 'text-base' : 'text-lg'}`}
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
                             />
                         </div>
-                        <div className={`flex-1 flex items-center w-full transition-all ${scrolled ? 'px-3 py-1.5' : 'px-4 py-3'}`}>
-                            <FaCalendarAlt className={`text-gray-400 mr-3 ${scrolled ? 'text-lg' : 'text-xl'}`} />
+                        <div className={`flex-1 flex items-center w-full transition-all ${isDesktopScrolled ? 'px-3 py-1.5' : 'px-4 py-3'}`}>
+                            <FaCalendarAlt className={`text-gray-400 mr-3 ${isDesktopScrolled ? 'text-lg' : 'text-xl'}`} />
                             <input
                                 type="date"
-                                className={`w-full outline-none text-gray-700 bg-transparent transition-all ${scrolled ? 'text-base' : 'text-lg'}`}
+                                className={`w-full outline-none text-gray-700 bg-transparent transition-all ${isDesktopScrolled ? 'text-base' : 'text-lg'}`}
                                 value={date}
                                 onChange={(e) => setDate(e.target.value)}
                             />
                         </div>
-                        <button type="submit" className={`bg-primary hover:bg-red-600 text-white font-bold rounded-2xl md:rounded-full transition-all m-1 w-full md:w-auto shadow-md ${scrolled ? 'text-sm px-6 py-2' : 'text-lg px-8 py-3'}`}>
+                        <button type="submit" className={`bg-primary hover:bg-red-600 text-white font-bold rounded-2xl md:rounded-full transition-all m-1 w-full md:w-auto shadow-md ${isDesktopScrolled ? 'text-sm px-6 py-2' : 'text-lg px-8 py-3'}`}>
                             Search
                         </button>
                     </form>
