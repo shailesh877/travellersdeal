@@ -331,8 +331,8 @@ export default function Home() {
 
   const headerPillStyle = {
     backgroundColor: scrolledPastHero
-      ? (isDark ? 'rgba(28, 28, 30, 0.95)' : 'rgba(255, 255, 255, 0.95)')
-      : (isDark ? 'rgba(0, 0, 0, 0.28)' : 'rgba(255, 255, 255, 0.22)'),
+      ? (isDark ? 'rgba(28, 28, 30, 0.96)' : 'rgba(255, 255, 255, 0.96)')
+      : (isDark ? 'rgba(0, 0, 0, 0.6)' : 'rgba(0, 0, 0, 0.45)'),
     borderColor: scrolledPastHero
       ? (isDark ? '#27272a' : '#e5e7eb')
       : 'rgba(255, 255, 255, 0.5)',
